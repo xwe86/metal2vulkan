@@ -1568,6 +1568,12 @@ pub enum DriverBug {
     /// AMD's proprietary driver (`VK_DRIVER_ID_AMD_PROPRIETARY`), every version, for a fault met on
     /// a Radeon RX 6750 XT at 26.11.2 with the same answer: command buffers of several passes drawn
     /// with linked pipelines hang the GPU's queue. No minimal repro shows it yet.
+    ///
+    /// NVIDIA's proprietary driver (`VK_DRIVER_ID_NVIDIA_PROPRIETARY`), GRID versions from
+    /// 528.24 on: on a Tesla P4 (GP104 Pascal) at 528.24 and 536.25, linked render pipelines
+    /// ended the host process inside `nvoglv64.dll` (0xc0000374 on the compile thread in the
+    /// c3f4008 runtime, and 0xc0000005 on the window thread in the patched runtime), with SPIR-V
+    /// 1.3 and 1.5 alike. No fixed GRID driver is known.
     PipelineLibraries,
     /// RADV (`VK_DRIVER_ID_MESA_RADV`), every version: an explicit `DRM_FORMAT_MOD_LINEAR`
     /// image whose plane's pitch in texels times its rows is no multiple of 64 texels, nor of 256

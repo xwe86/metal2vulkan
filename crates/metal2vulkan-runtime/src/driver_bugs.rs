@@ -339,6 +339,21 @@ const ROWS: &[Row] = rows! {
         repro: "https://github.com/steelbrain/metal2vulkan/pull/127#issuecomment-7959594511",
         dies: "each_row_applies_to_its_own_driver_alone",
     },
+    // NVIDIA's Windows GRID driver (Tesla P4, GP104 Pascal) at 528.24 and 536.25: with
+    // `VK_EXT_graphics_pipeline_library` and fast linking offered, the runtime creates render
+    // pipelines from linked libraries. Compiling the window-present and macOS Tahoe render
+    // pipelines ended the host process inside `nvoglv64.dll` (0xc0000374 heap corruption on
+    // c3f4008's compile thread and 0xc0000005 at nvoglv64.dll+0x178ce1c on the window thread),
+    // independent of whether the modules were SPIR-V 1.5 or 1.3. Making every render pipeline
+    // whole (`floor::Capabilities::pipeline_libraries` false) avoids that linked-library path.
+    // The range starts at the first measured version (528.24, 0x84060000) and stays open, as no
+    // fixed GRID driver is known. Not measured: earlier GRID branches and GeForce drivers.
+    DriverBug {
+        bug: DriverBug::PipelineLibraries,
+        driver: vk::DriverId::NVIDIA_PROPRIETARY,
+        versions: 0x8406_0000..,
+        repro: "crates/metal2vulkan-devtools/examples/pipeline_library_repro/main.rs",
+    },
 };
 
 /// The bugs of the rows that apply to a driver of ID `driver` at version `version`, in the table's

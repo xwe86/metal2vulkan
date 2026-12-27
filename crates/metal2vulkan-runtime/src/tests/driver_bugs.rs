@@ -46,6 +46,10 @@ const MESA_KOSMICKRISP: vk::DriverId = vk::DriverId::from_raw(28);
 /// there, measured at 580.196.07), and at 615.71.09, the first version measured right, where it ends.
 const NVIDIA_COMPRESSED: std::ops::Range<u32> = nvidia(580, 178, 4)..nvidia(615, 71, 9);
 
+/// NVIDIA's GRID `driverVersion` of 528.24 (0x84060000), the first version where a Tesla P4
+/// crashed the host on linked render pipelines; open-ended, as no fixed GRID driver is known.
+const NVIDIA_PASCAL_PIPELINE_LIBRARIES_FIRST: u32 = nvidia(528, 24, 0);
+
 /// The rows a driver of ID `driver` holds at `version`: the pipeline-library row on AMD's
 /// open-source (AMDVLK) and proprietary drivers, the linear plane pitch row on RADV and the
 /// capture-replay rows on NVIDIA's and AMD's proprietary drivers and Intel's for Windows, each at
@@ -61,7 +65,11 @@ fn rows_of(driver: vk::DriverId, version: u32) -> &'static [DriverBug] {
         vk::DriverId::NVIDIA_PROPRIETARY if NVIDIA_COMPRESSED.contains(&version) => &[
             DriverBug::CaptureReplay,
             DriverBug::OpaqueSurfaceCompression,
+            DriverBug::PipelineLibraries,
         ],
+        vk::DriverId::NVIDIA_PROPRIETARY if version >= NVIDIA_PASCAL_PIPELINE_LIBRARIES_FIRST => {
+            &[DriverBug::CaptureReplay, DriverBug::PipelineLibraries]
+        }
         vk::DriverId::NVIDIA_PROPRIETARY => &[DriverBug::CaptureReplay],
         vk::DriverId::INTEL_PROPRIETARY_WINDOWS => {
             match (version >= INTEL_101_2140, INTEL_LEGACY.contains(&version)) {
@@ -142,6 +150,9 @@ fn each_row_applies_to_its_own_driver_alone() {
         MESA_26_3_2 + 1,
         vk::make_api_version(0, 27, 0, 0),
         nvidia(579, 255, 0),
+        NVIDIA_PASCAL_PIPELINE_LIBRARIES_FIRST - 1,
+        NVIDIA_PASCAL_PIPELINE_LIBRARIES_FIRST,
+        nvidia(536, 25, 0),
         NVIDIA_COMPRESSED.start - 1,
         NVIDIA_COMPRESSED.start,
         nvidia(580, 196, 7) - 1,
@@ -191,6 +202,33 @@ fn each_row_applies_to_its_own_driver_alone() {
             );
         }
     }
+}
+
+/// The NVIDIA pipeline-library row covers 528.24 and 536.25 GRID, and no earlier version; AMD's
+/// two rows are unchanged at those versions.
+#[test]
+fn nvidia_pascal_pipeline_libraries_hold_from_528_24() {
+    let id = vk::DriverId::NVIDIA_PROPRIETARY;
+    assert_eq!(
+        applying_to(id, NVIDIA_PASCAL_PIPELINE_LIBRARIES_FIRST - 1),
+        vec![DriverBug::CaptureReplay]
+    );
+    assert_eq!(
+        applying_to(id, NVIDIA_PASCAL_PIPELINE_LIBRARIES_FIRST),
+        vec![DriverBug::CaptureReplay, DriverBug::PipelineLibraries]
+    );
+    assert_eq!(
+        applying_to(id, nvidia(536, 25, 0)),
+        vec![DriverBug::CaptureReplay, DriverBug::PipelineLibraries]
+    );
+    assert_eq!(
+        applying_to(id, u32::MAX),
+        vec![DriverBug::CaptureReplay, DriverBug::PipelineLibraries]
+    );
+    assert_eq!(
+        applying_to(vk::DriverId::AMD_PROPRIETARY, nvidia(528, 24, 0)),
+        vec![DriverBug::PipelineLibraries, DriverBug::CaptureReplay]
+    );
 }
 
 /// The linear plane pitch row's condition: a plane whose pitch in texels times its rows is no
