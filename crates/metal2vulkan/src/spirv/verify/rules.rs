@@ -414,6 +414,7 @@ pub(super) fn check_derived(m: &TypedModule) -> Result<(), VerifyError> {
         entry: &m.entry,
         enabling: &m.enabling,
         per_primitive: &m.per_primitive,
+        spirv_version: m.spirv_version,
     };
     if interface(&view)? != m.interface {
         return Err(Violation::InterfaceStale.into());

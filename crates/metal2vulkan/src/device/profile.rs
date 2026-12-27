@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::air::container::Hash256;
 use crate::device::requirements::{
-    ApiVersion, FormatUsage, VkExtension, VkFeature, VkLimit, VkProperty,
+    ApiVersion, FormatUsage, SpirvVersion, VkExtension, VkFeature, VkLimit, VkProperty,
 };
 use crate::device::subgroup::{SimdClass, SubgroupModel, Tier};
 use crate::error::{Capability, Unsupported};
@@ -318,6 +318,15 @@ impl DeviceProfile {
         self.fields.function_storage
     }
 
+    /// The SPIR-V version every module compiled for this profile is emitted for: 1.5 unless the
+    /// device's Vulkan version or the consumer's declared ceiling asks for 1.3
+    /// ([`DeviceDescription::spirv_version`](crate::device::DeviceDescription::spirv_version)).
+    /// Every module of a pipeline states the same version, and the version is part of the
+    /// fingerprint, so artifacts of two versions never share a cache entry.
+    pub fn spirv_version(&self) -> SpirvVersion {
+        self.fields.spirv_version
+    }
+
     /// The profile's subgroup model: each Metal stage's subgroup sizes, operations, and whether it
     /// can pin a size or require full subgroups. What a simdgroup runs as follows from it
     /// ([`DeviceProfile::simd_tier`]); a compiled function states what it requires
@@ -493,8 +502,11 @@ pub struct ProfileFields {
     /// Every other queried usage: sampled images (and their filtering), uniform texel buffers, and
     /// attachments.
     pub image_formats: FormatTable,
-    /// The device's Vulkan version (the floor is 1.2; every profile emits SPIR-V 1.5).
+    /// The device's Vulkan version (the floor is 1.2).
     pub api_version: ApiVersion,
+    /// The SPIR-V version the profile emits: 1.5 unless the device's Vulkan version or the
+    /// consumer's declared ceiling asks for 1.3 (`device::derive`).
+    pub spirv_version: SpirvVersion,
     /// Vertex-buffer strides, with the other extended dynamic states, are dynamic state: the
     /// description lists `extendedDynamicState` (Vulkan 1.3, or `VK_EXT_extended_dynamic_state`
     /// with its feature enabled). A render pipeline that makes them dynamic requires the feature.

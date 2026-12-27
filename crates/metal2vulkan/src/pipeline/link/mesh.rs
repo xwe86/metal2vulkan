@@ -18,7 +18,7 @@
 
 use crate::bind::mesh_arguments::{METAL_MESH_GRID_AXIS, METAL_MESH_GRID_TOTAL};
 use crate::budget::Meter;
-use crate::device::requirements::Requirements;
+use crate::device::requirements::{Requirements, SpirvVersion};
 use crate::device::DeviceProfile;
 use crate::error::{Error, Feature, RuntimeInput};
 use crate::lower::mesh::bounded_grid;
@@ -133,13 +133,14 @@ impl Launcher {
         p: &DeviceProfile,
         m: &mut Meter,
     ) -> Result<(StageModule, Requirements), Error> {
-        super::synthesized(self.module()?, vk::ShaderStage::TASK_EXT, table, p, m)
+        super::synthesized(self.module(p.spirv_version())?, vk::ShaderStage::TASK_EXT, table, p, m)
     }
 
     /// Its `TaskEXT` entry: one invocation that loads the counts at the pushed address, holds them
     /// within [`limits`](Self::limits) (none past them) and emits them with the payload.
-    fn module(&self) -> BResult<TypedModule> {
+    fn module(&self, version: SpirvVersion) -> BResult<TypedModule> {
         let mut mb = ModuleBuilder::new();
+        mb.set_spirv_version(version);
         let u32_ = mb.uint_ty(32)?;
         let u64_ = mb.uint_ty(64)?;
         let field = mb.push_member(PushField::GroupCountsAddress, u64_, self.push_offset)?;

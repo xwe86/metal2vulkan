@@ -10,7 +10,7 @@ use crate::spirv::builder::ops::{err, Num};
 use crate::spirv::error::{BResult, OperandRule};
 use crate::spirv::ids::{TypeId, Value};
 use crate::spirv::ir::{
-    GroupArith, GroupInst, GroupOperation, Inst, QuadDirection, Scope, ShuffleOp,
+    BinOp, GroupArith, GroupInst, GroupOperation, Inst, QuadDirection, Scope, ShuffleOp,
 };
 
 /// The mode of a subgroup reduction or scan.
@@ -148,6 +148,24 @@ impl FunctionBuilder<'_> {
         const OP: crate::spv::Op = crate::spv::Op::GroupNonUniformQuadBroadcast;
         let v = self.lane_value(OP, value)?;
         self.lane_index(OP, 1, index)?;
+        if self.mb().spirv_version() < crate::device::requirements::SpirvVersion::V1_5
+            && self.scalar_const(index)?.is_none()
+        {
+            // SPIR-V 1.3 requires a constant `Index` for `OpGroupNonUniformQuadBroadcast`;
+            // select among the four constant broadcasts instead.
+            let mut result = None;
+            for i in 0..4 {
+                let cid = self.u32_const(i)?;
+                let c = self.module().const_value(cid)?;
+                let arm = self.group(GroupInst::QuadBroadcast { value, index: c }, v.ty)?;
+                let take = self.binary(BinOp::IEqual, index, c)?;
+                result = Some(match result {
+                    Some(prev) => self.select(take, arm, prev)?,
+                    None => arm,
+                });
+            }
+            return result.ok_or(err(OP, OperandRule::Arity));
+        }
         self.group(GroupInst::QuadBroadcast { value, index }, v.ty)
     }
 

@@ -486,6 +486,7 @@ impl TypedModule {
             entry: &self.entry,
             enabling: &self.enabling,
             per_primitive: &self.per_primitive,
+            spirv_version: self.spirv_version,
         };
         let (iface, reqs) = (interface(&view)?, recorded(&view, &self.subgroup)?);
         self.interface = iface;

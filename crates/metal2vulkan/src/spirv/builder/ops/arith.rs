@@ -509,7 +509,7 @@ impl FunctionBuilder<'_> {
     }
 
     /// The plain scalar constant bits and width of `v` (a `bool` is width 1), if it is one.
-    fn scalar_const(&self, v: Value) -> BResult<Option<(u64, u8, bool)>> {
+    pub(super) fn scalar_const(&self, v: Value) -> BResult<Option<(u64, u8, bool)>> {
         let ValueOrigin::Const(c) = self.origin(v)? else {
             return Ok(None);
         };
@@ -662,6 +662,9 @@ impl FunctionBuilder<'_> {
 
     /// `OpSelect`: `cond` is a `bool` or a `bool` vector with the objects' component count; the
     /// objects share one data type (no opaque value or logical pointer). Result: that type.
+    ///
+    /// Under SPIR-V 1.3 `OpSelect` accepts only scalar and vector results; a composite result is
+    /// lowered to component-wise selects joined by `OpCompositeConstruct`.
     pub fn select(&mut self, cond: Value, t: Value, f: Value) -> BResult<Value> {
         const OP: crate::spv::Op = crate::spv::Op::Select;
         let c = self.want(OP, 0, cond, Num::is_bool)?;
@@ -683,7 +686,71 @@ impl FunctionBuilder<'_> {
         if let Some((b, 1, _)) = self.scalar_const(cond)? {
             return Ok(if b != 0 { t } else { f });
         }
+        if self.mb().spirv_version() < crate::device::requirements::SpirvVersion::V1_4 {
+            let def = self.mb().types().get(ty)?.clone();
+            let count = match &def {
+                Type::Matrix { cols, .. } => Some(usize::from(*cols)),
+                Type::Array { len, .. } => {
+                    self.mb().consts().array_len(*len, self.mb().types())?.map(|n| n as usize)
+                }
+                Type::Struct { members, .. } => Some(members.len()),
+                _ => None,
+            };
+            if let Some(n) = count {
+                let mut parts = Vec::with_capacity(n);
+                for i in 0..n {
+                    let idx = [i as u32];
+                    let a = self.composite_extract(t, &idx)?;
+                    let b = self.composite_extract(f, &idx)?;
+                    parts.push(self.select_composite(cond, a, b)?);
+                }
+                return self.composite_construct(ty, &parts);
+            }
+            // SPIR-V 1.3 requires a bool vector condition for a vector result.
+            if !c.is_vector() {
+                if let Some(x) = self.num_of(ty)? {
+                    if x.n > 1 {
+                        let bool_ty = self.value_ty(cond)?;
+                        let vec_ty = self.module().ty(Type::Vector {
+                            elem: bool_ty,
+                            len: x.n,
+                        })?;
+                        let cond = self.composite_construct(vec_ty, &vec![cond; usize::from(x.n)])?;
+                        return self.emit(
+                            Inst::Select { cond, t, f },
+                            ty,
+                        );
+                    }
+                }
+            }
+        }
         self.emit(Inst::Select { cond, t, f }, ty)
+    }
+
+    /// Component-wise `OpSelect` for a scalar, vector, or nested composite operand.
+    fn select_composite(&mut self, cond: Value, t: Value, f: Value) -> BResult<Value> {
+        let ty = self.value_ty(t)?;
+        let def = self.mb().types().get(ty)?.clone();
+        let count = match &def {
+            Type::Matrix { cols, .. } => Some(usize::from(*cols)),
+            Type::Array { len, .. } => {
+                self.mb().consts().array_len(*len, self.mb().types())?.map(|n| n as usize)
+            }
+            Type::Struct { members, .. } => Some(members.len()),
+            _ => None,
+        };
+        if let Some(n) = count {
+            let mut parts = Vec::with_capacity(n);
+            for i in 0..n {
+                let idx = [i as u32];
+                let a = self.composite_extract(t, &idx)?;
+                let b = self.composite_extract(f, &idx)?;
+                parts.push(self.select_composite(cond, a, b)?);
+            }
+            self.composite_construct(ty, &parts)
+        } else {
+            self.select(cond, t, f)
+        }
     }
 
     /// `OpBitFieldInsert`: `base` and `insert` share one 32-bit integer type (Vulkan), `offset`

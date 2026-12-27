@@ -34,7 +34,7 @@ use crate::submit_calls::SubmitCalls;
 use crate::times::{StampPools, Ticks};
 use crate::visibility::OcclusionPools;
 use ash::vk;
-use metal2vulkan::device::{ApiVersion, DeviceDescription, KERNEL_BUFFER_BINDINGS};
+use metal2vulkan::device::{ApiVersion, DeviceDescription, SpirvVersion, KERNEL_BUFFER_BINDINGS};
 use metal2vulkan::metal::{ArgumentBuffersTier, ReadWriteTextureTier, TriangleFillMode};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -578,6 +578,14 @@ pub struct DeviceOptions {
     /// `None`, the default, is no limit. Metal's nearest counterpart is
     /// `recommendedMaxWorkingSetSize`, which this does not implement.
     pub host_memory_limit: Option<u64>,
+    /// The greatest SPIR-V version the translator emits modules for, where the device's Vulkan
+    /// version alone would allow more (`DeviceDescription::spirv_version_ceiling`). `None` (the
+    /// default) emits SPIR-V 1.5, the most the translator emits. `Some(SpirvVersion::V1_3)` is
+    /// the consumer's statement that its driver miscompiles 1.5 modules: Pascal's Windows GRID
+    /// driver (Tesla P4, 528.24 and 536.25) corrupts its heap compiling some 1.5 render
+    /// pipelines. The version is part of the device's profile fingerprint, so a device with a
+    /// ceiling shares no cached lowering with one without.
+    pub spirv_version_ceiling: Option<SpirvVersion>,
     /// For the device tests: what the block-maker thread does with the internals asked of it,
     /// from its first work on.
     #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
@@ -756,7 +764,9 @@ impl Device {
             ..capabilities
         };
         // SAFETY: `raw` is the instance's, which was made at the floor's version.
-        let description = unsafe { description(vk_instance, raw, &capabilities) }?;
+        let mut description = unsafe { description(vk_instance, raw, &capabilities) }?;
+        // The consumer's declared SPIR-V ceiling (`DeviceOptions::spirv_version_ceiling`).
+        description.spirv_version_ceiling = options.spirv_version_ceiling;
         #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
         let description = match options.described {
             Some(described) => described(description),

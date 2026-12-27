@@ -86,6 +86,11 @@ pub struct ModuleBuilder {
     /// The subgroup requirement the plan chose (`ModuleBuilder::subgroup`); none when the lowering
     /// states none.
     subgroup: Option<SubgroupRequirement>,
+    /// The SPIR-V version the module is emitted for (`ModuleBuilder::set_spirv_version`): the
+    /// serializer writes it in the header, and the constructs 1.4 and 1.5 promoted to core are
+    /// lowered below it. Emission sets it from the profile; a builder that never sets it emits
+    /// SPIR-V 1.5.
+    spirv_version: crate::device::requirements::SpirvVersion,
     /// Every result that carries a non-uniform descriptor element (`Inst::carries_non_uniform`):
     /// decorated `NonUniform`, and refused where it would reach an undecorated operand.
     pub(super) non_uniform: BTreeSet<Value>,
@@ -230,6 +235,17 @@ impl ModuleBuilder {
     /// An empty module.
     pub fn new() -> ModuleBuilder {
         ModuleBuilder::default()
+    }
+
+    /// The SPIR-V version the module is emitted for. Emission sets it from the profile before any
+    /// instruction (`DeviceProfile::spirv_version`); a builder that never sets it emits SPIR-V 1.5.
+    pub fn set_spirv_version(&mut self, version: crate::device::requirements::SpirvVersion) {
+        self.spirv_version = version;
+    }
+
+    /// The SPIR-V version the module is emitted for ([`ModuleBuilder::set_spirv_version`]).
+    pub fn spirv_version(&self) -> crate::device::requirements::SpirvVersion {
+        self.spirv_version
     }
 
     /// Round an `f32` to `half` in `form`. Emission sets it before any instruction, from the
@@ -1254,10 +1270,23 @@ impl ModuleBuilder {
             entry: &entry,
             enabling: &self.enabling,
             per_primitive: &self.per_primitive,
+            spirv_version: self.spirv_version,
         };
         let interface = requirements::interface(&view)?;
         let subgroup = self.subgroup.unwrap_or(SubgroupRequirement::NONE);
         let requirements = requirements::recorded(&view, &subgroup)?;
+        // SPV_EXT_mesh_shader and its NV predecessor require SPIR-V 1.4: a module emitted for an
+        // earlier version cannot declare them, and the driver would reject the module.
+        if self.spirv_version < crate::device::requirements::SpirvVersion::V1_4 {
+            for capability in [crate::spv::Capability::MeshShadingEXT, crate::spv::Capability::MeshShadingNV] {
+                if requirements
+                    .spirv_capabilities
+                    .contains(&crate::device::requirements::SpirvCapability::of(capability))
+                {
+                    return Err(BuildError::Global(GlobalRule::Version(capability)));
+                }
+            }
+        }
         // The Vulkan memory model bans the `Volatile` and `Coherent` decorations (its accesses
         // carry the `VolatileTexel`, `NonPrivate*`, and `Make*` operands instead).
         let vulkan = requirements::uses_vulkan_memory_model(&requirements);
@@ -1298,6 +1327,7 @@ impl ModuleBuilder {
             apart: self.apart,
             enabling: self.enabling,
             non_uniform: self.non_uniform,
+            spirv_version: self.spirv_version,
             #[cfg(test)]
             uniform_vars: self.uniform_vars,
         })

@@ -1024,6 +1024,7 @@ codec_enum! {
         KhrPostDepthCoverage,
         ExtFloat8,
         ExtShaderTileImage,
+        Khr8BitStorage,
     }
     StageCreateFlag { RequireFullSubgroups, AllowVaryingSubgroupSize }
     Independence { Only32Bit, All, None }

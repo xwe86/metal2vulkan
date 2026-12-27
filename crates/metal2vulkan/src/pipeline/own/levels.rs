@@ -80,7 +80,7 @@ pub fn own_level_draw(
     profile: &DeviceProfile,
 ) -> Result<OwnDrawModules, Error> {
     Ok(OwnDrawModules {
-        vertex: verified(triangle()?, profile)?,
+        vertex: verified(triangle(profile.spirv_version())?, profile)?,
         fragment: verified(fragment(source, word)?, profile)?,
     })
 }

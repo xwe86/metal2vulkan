@@ -619,6 +619,56 @@ impl ApiVersion {
     pub const V1_3: ApiVersion = ApiVersion { major: 1, minor: 3 };
 }
 
+/// The SPIR-V version an emitted module declares: the header's second word, as the module
+/// writes it (`0x0001_0500` for SPIR-V 1.5).
+///
+/// The version is a property of the device profile, not a constant of the translator: a profile
+/// emits [`SpirvVersion::V1_5`] unless its Vulkan version or the consumer's declared ceiling asks
+/// for less ([`DeviceDescription::spirv_version_ceiling`](crate::device::DeviceDescription::spirv_version_ceiling)).
+/// Below 1.5 the constructs 1.4 and 1.5 promoted to core are lowered to their earlier forms
+/// (see `spirv::serialize`), so a module of either version is valid SPIR-V.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
+pub struct SpirvVersion(u32);
+
+impl SpirvVersion {
+    /// SPIR-V 1.3: Vulkan 1.1's version, the least the translator emits.
+    pub const V1_3: SpirvVersion = SpirvVersion(0x0001_0300);
+    /// SPIR-V 1.4: the version `PartialCount` loop control and composite `OpSelect` are 1.4's.
+    pub const V1_4: SpirvVersion = SpirvVersion(0x0001_0400);
+    /// SPIR-V 1.5: Vulkan 1.2's version, the most the translator emits.
+    pub const V1_5: SpirvVersion = SpirvVersion(0x0001_0500);
+    /// The most any profile emits: SPIR-V 1.5.
+    pub const EMITTED_MAX: SpirvVersion = SpirvVersion::V1_5;
+
+    /// The header word.
+    pub const fn as_raw(self) -> u32 {
+        self.0
+    }
+
+    /// The greatest SPIR-V version a device of Vulkan `api` accepts (Vulkan 1.1 accepts 1.3,
+    /// 1.2 accepts 1.5, 1.3 accepts 1.6), capped at [`SpirvVersion::EMITTED_MAX`]: the
+    /// translator's own ceiling.
+    pub const fn max_for(api: ApiVersion) -> SpirvVersion {
+        if api.major > 1 || api.minor >= 3 {
+            SpirvVersion::EMITTED_MAX
+        } else if api.minor >= 2 {
+            SpirvVersion::V1_5
+        } else {
+            SpirvVersion::V1_3
+        }
+    }
+}
+
+impl Default for SpirvVersion {
+    /// SPIR-V 1.5: the version a module is emitted for when nothing asks for another.
+    fn default() -> SpirvVersion {
+        SpirvVersion::V1_5
+    }
+}
+
 /// A SPIR-V capability an emitted module declares (`OpCapability`), as its raw SPIR-V grammar
 /// value, the way [`vk`] carries Vulkan values: a newer grammar's value stays representable, and
 /// no SPIR-V crate's type is part of this API. `Debug` prints the grammar name when this crate's
@@ -697,6 +747,7 @@ pub enum SpirvExtension {
     ExtFloat8,
     // Appended.
     ExtShaderTileImage,
+    Khr8BitStorage,
 }
 
 /// The SPIR-V capabilities a module's [`Requirements`] list without the feature that enables them,

@@ -273,9 +273,9 @@ pub fn synthesized_stages(
     m: &mut Meter,
 ) -> Result<Vec<(StageModule, Requirements)>, Error> {
     let modules = [
-        (control::vertex_module(c)?, vk::ShaderStage::VERTEX),
+        (control::vertex_module(c, p.spirv_version())?, vk::ShaderStage::VERTEX),
         (
-            control::control_module(c)?,
+            control::control_module(c, p.spirv_version())?,
             vk::ShaderStage::TESSELLATION_CONTROL,
         ),
     ];
