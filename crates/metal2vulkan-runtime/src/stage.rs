@@ -466,6 +466,7 @@ pub(crate) fn made(
             result,
         }
     })?;
+    crate::spirv_dump::dump(&words);
     let info = vk::ShaderModuleCreateInfo::default().code(&words);
     // SAFETY: the words are the translator's SPIR-V with its specialization constants fixed, for
     // the features device creation enabled.
@@ -691,6 +692,7 @@ fn serve(
 /// `request`'s words are a valid SPIR-V module for the features `core`'s device enabled.
 unsafe fn compile(core: &Core, request: &Request) -> Result<(Vec<u8>, u64), vk::Result> {
     let device = &core.device;
+    crate::spirv_dump::dump(&request.words);
     let info = vk::ShaderModuleCreateInfo::default().code(&request.words);
     // SAFETY: the caller's contract.
     let module = unsafe { device.create_shader_module(&info, None) }?;

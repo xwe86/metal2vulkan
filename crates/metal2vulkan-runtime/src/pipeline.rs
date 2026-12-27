@@ -3229,6 +3229,7 @@ impl Kernel {
             };
         match &self.code {
             Code::Module(_) => {
+                crate::spirv_dump::dump(&words);
                 let info = vk::ShaderModuleCreateInfo::default().code(&words);
                 // SAFETY: the words are the translator's SPIR-V with its specialization constants
                 // fixed, for the features device creation enabled.

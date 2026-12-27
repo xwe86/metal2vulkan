@@ -35,6 +35,7 @@ pub(crate) struct OwnKernels {
 
 /// `words` as a shader module of `core`'s device.
 fn module(core: &Core, words: &[u32]) -> Result<vk::ShaderModule, Error> {
+    crate::spirv_dump::dump(words);
     let info = vk::ShaderModuleCreateInfo::default().code(words);
     // SAFETY: the words are the translator's SPIR-V for the device's profile.
     unsafe { core.device.create_shader_module(&info, None) }.map_err(|result| Error::Vulkan {

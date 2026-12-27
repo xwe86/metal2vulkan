@@ -2580,6 +2580,7 @@ impl RenderCompiled {
             cache.rejected |= bit;
             return Ok(None);
         };
+        crate::spirv_dump::dump(&words);
         let info = vk::ShaderModuleCreateInfo::default().code(&words);
         // SAFETY: the variant preserves the module's interface and uses enabled features.
         let vertex =
@@ -3147,7 +3148,8 @@ fn stage_module(
         }));
     };
     let flags = vk::PipelineShaderStageCreateFlags::from_raw(stage.stage_flags.as_raw());
-    let kind = vk::ShaderStageFlags::from_raw(stage.stage.as_raw());
+    let kind = vk::ShaderStageFlags::from_raw(stage.stage.as_raw());
+    crate::spirv_dump::dump(&words);
     let info = vk::ShaderModuleCreateInfo::default().code(&words);
     // SAFETY: the words are the translator's SPIR-V with its constants fixed, valid where the
     // translator's are, for the features device creation enabled.
