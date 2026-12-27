@@ -18,7 +18,7 @@
 
 use crate::bind::mesh_arguments::{METAL_MESH_GRID_AXIS, METAL_MESH_GRID_TOTAL};
 use crate::budget::Meter;
-use crate::device::requirements::Requirements;
+use crate::device::requirements::{Requirements, SpirvVersion};
 use crate::device::DeviceProfile;
 use crate::error::{Error, Feature, RuntimeInput};
 use crate::pipeline::artifact::{Reconvergence, SpecializationLayout, StageModule, StrategyCensus};
@@ -133,7 +133,7 @@ impl Launcher {
         p: &DeviceProfile,
         m: &mut Meter,
     ) -> Result<(StageModule, Requirements), Error> {
-        let module = self.module()?;
+        let module = self.module(p.spirv_version())?;
         let stats = crate::spirv::verify::verify(&module, p, m)?;
         let module = crate::spirv::serialize::serialize(module)?;
         let words = crate::spirv::serialize::relocate(&module, table)?;
@@ -161,8 +161,9 @@ impl Launcher {
 
     /// Its `TaskEXT` entry: one invocation that loads the counts at the pushed address, holds them
     /// within [`limits`](Self::limits) (none past them) and emits them with the payload.
-    fn module(&self) -> BResult<TypedModule> {
+    fn module(&self, version: SpirvVersion) -> BResult<TypedModule> {
         let mut mb = ModuleBuilder::new();
+        mb.set_spirv_version(version);
         let u32_ = mb.ty(Type::Int {
             width: 32,
             signed: false,

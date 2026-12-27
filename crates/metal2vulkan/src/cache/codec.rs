@@ -1091,6 +1091,7 @@ codec_enum! {
         KhrQuadControl,
         KhrPostDepthCoverage,
         ExtFloat8,
+        Khr8BitStorage,
     }
     StageCreateFlag { RequireFullSubgroups, AllowVaryingSubgroupSize }
     Independence { Only32Bit, All, None }

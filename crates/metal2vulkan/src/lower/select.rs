@@ -389,6 +389,10 @@ pub struct Plan {
     /// The private memory a thread keeps, in bytes, as selection holds it to the device's
     /// Function storage (`MemoryPlan::private_bytes`).
     pub private_bytes: u64,
+    /// The SPIR-V version the module is emitted for, from the profile
+    /// (`DeviceProfile::spirv_version`): the emitter sets it on the builder, which lowers the
+    /// constructs 1.4 and 1.5 promoted to core below it.
+    pub spirv_version: crate::device::requirements::SpirvVersion,
 }
 
 impl Plan {
@@ -1675,6 +1679,7 @@ fn finish(
         facts: cx.facts.into_iter().collect(),
         precision,
         private_bytes: cx.memory.private_bytes,
+        spirv_version: p.spirv_version(),
     };
     identity_admits(&plan)?;
     Ok(plan)

@@ -900,7 +900,7 @@ fn no_float_instruction_of_the_control_stage_can_see_a_nan_or_an_infinity() {
             let mut c = control(PatchDomain::Quad, partition, 16);
             c.scale_enabled = scale_enabled;
             c.step = Step::PerPatchAndPerInstance;
-            let m = control_module(&c).expect("control");
+            let m = control_module(&c, SpirvVersion::V1_5).expect("control");
             let push = m
                 .globals()
                 .iter()
@@ -988,7 +988,7 @@ fn the_synthesized_stages_pass_l3() {
                 base_instance,
                 ..control(PatchDomain::Triangle, Partition::Integer, 16)
             };
-            crate::spirv::testing::check_valid(vertex_module(&c).expect("vertex"), p)
+            crate::spirv::testing::check_valid(vertex_module(&c, SpirvVersion::V1_5).expect("vertex"), p)
                 .unwrap_or_else(|e| panic!("{stem} vertex {base_instance}: {e}"));
         }
         for domain in [PatchDomain::Triangle, PatchDomain::Quad] {
@@ -1033,7 +1033,7 @@ fn the_synthesized_stages_pass_l3() {
                         index_type,
                         base_instance: p.fields().draw_parameters,
                     };
-                    crate::spirv::testing::check_valid(control_module(&c).expect("control"), p)
+                    crate::spirv::testing::check_valid(control_module(&c, SpirvVersion::V1_5).expect("control"), p)
                         .unwrap_or_else(|e| panic!("{stem} {c:?}: {e}"));
                 }
             }

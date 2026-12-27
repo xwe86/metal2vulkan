@@ -224,6 +224,10 @@ pub enum GlobalRule {
     /// (`requirements::builtin_enablers`), a second, different choice for one builtin, or a
     /// choice for a variable that is not a builtin (`None`).
     BuiltInEnabler(Option<crate::spv::BuiltIn>),
+    /// A capability the module declares whose extension requires a newer SPIR-V version than the
+    /// module is emitted for (`ModuleBuilder::set_spirv_version`): `SPV_EXT_mesh_shader` needs
+    /// SPIR-V 1.4, which a module emitted for 1.3 cannot carry.
+    Version(crate::spv::Capability),
 }
 
 /// A violated entry-point rule.

@@ -244,6 +244,9 @@ fn derive_fields(desc: &DeviceDescription) -> ProfileFields {
         storage_formats,
         image_formats,
         api_version: api,
+        // What the device's Vulkan version accepts, capped at 1.5 and at the consumer's declared
+        // ceiling: 1.5 unless the description asks for less (`DeviceDescription::spirv_version`).
+        spirv_version: desc.spirv_version(),
         // The feature, which both description readers list from 1.3 (core without a member),
         // so the extended dynamic states a pipeline makes are exactly what it requires.
         dynamic_vertex_stride: has(VkFeature::ExtendedDynamicState),

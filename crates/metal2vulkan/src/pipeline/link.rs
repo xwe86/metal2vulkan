@@ -662,9 +662,9 @@ fn binding_source(slot: ResourceSlot) -> BindingSource {
 /// bindings; those its entry point uses are those its `OpEntryPoint` lists, where a module lists
 /// every global variable its entry point's call tree references: from SPIR-V 1.4 on ("the
 /// interface's storage classes are all storage classes used in declaring all global variables
-/// referenced by the entry point's call tree"). The serializer writes 1.5 (`SPIRV_VERSION`); a
-/// module of an earlier version, whose interface lists its inputs and outputs alone, counts each
-/// variable it declares.
+/// referenced by the entry point's call tree"). The serializer writes the module's version (1.5
+/// unless the profile asks for 1.3, `TypedModule::spirv_version`); a module of an earlier
+/// version, whose interface lists its inputs and outputs alone, counts each variable it declares.
 fn count_variables(layout: &mut PipelineLayout, stages: &[&FunctionArtifact], table: &LinkTable) {
     for a in stages {
         let used = used_variables(&a.module.words, &a.module.relocs, table);

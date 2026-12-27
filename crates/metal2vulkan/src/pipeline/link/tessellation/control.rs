@@ -127,6 +127,7 @@
 //! whether the per-instance step's instance index includes the base instance (taken to, as
 //! `[[instance_id]]` does). These are A-track readings.
 
+use crate::device::requirements::SpirvVersion;
 use crate::lower::tessellation::element_array;
 use crate::lower::tessellation::factors;
 use crate::metal::{
@@ -738,8 +739,9 @@ fn float_array(mb: &mut ModuleBuilder, n: u32) -> BResult<TypeId> {
 /// The synthesized vertex stage of `c`: `VertexIndex` (the patch's position), `InstanceIndex`
 /// and, where `c` carries it, `BaseInstance` to the fixed locations the control stage reads (the
 /// module docs).
-pub fn vertex_module(c: &Control) -> BResult<TypedModule> {
+pub fn vertex_module(c: &Control, version: SpirvVersion) -> BResult<TypedModule> {
     let mut mb = ModuleBuilder::new();
+    mb.set_spirv_version(version);
     let u32_ = mb.ty(Type::Int {
         width: 32,
         signed: false,
@@ -780,8 +782,9 @@ pub fn vertex_module(c: &Control) -> BResult<TypedModule> {
 }
 
 /// The synthesized tessellation control stage of `c` (the module docs).
-pub fn control_module(c: &Control) -> BResult<TypedModule> {
+pub fn control_module(c: &Control, version: SpirvVersion) -> BResult<TypedModule> {
     let mut mb = ModuleBuilder::new();
+    mb.set_spirv_version(version);
     let src = declare_sources(&mut mb, c)?;
     let u32_ = mb.ty(Type::Int {
         width: 32,

@@ -1446,9 +1446,18 @@ pub struct TypedModule {
     /// build; it changes no emitted word.
     #[cfg(test)]
     pub(in crate::spirv) uniform_vars: std::collections::BTreeSet<VarId>,
+    /// The SPIR-V version the module is emitted for (`ModuleBuilder::set_spirv_version`): the
+    /// serializer writes it in the header and lowers the constructs 1.4 and 1.5 promoted to core
+    /// below it. Default SPIR-V 1.5.
+    pub(in crate::spirv) spirv_version: crate::device::requirements::SpirvVersion,
 }
 
 impl TypedModule {
+    /// The SPIR-V version the module is emitted for.
+    pub fn spirv_version(&self) -> crate::device::requirements::SpirvVersion {
+        self.spirv_version
+    }
+
     /// The `Function` variables the emitter holds workgroup uniform by construction.
     #[cfg(test)]
     pub fn uniform_vars(&self) -> &std::collections::BTreeSet<VarId> {

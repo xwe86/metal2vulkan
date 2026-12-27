@@ -89,7 +89,7 @@
 //! `[[barycentric_coord]]`, a pipeline drawn as multiview, and stages past `maxTessellationEvaluationOutputComponents`.
 
 use crate::budget::Meter;
-use crate::device::requirements::{Requirements, VkFeature, VkLimit};
+use crate::device::requirements::{Requirements, SpirvVersion, VkFeature, VkLimit};
 use crate::device::DeviceProfile;
 use crate::error::{Capability, Error, Feature, Unsupported};
 use crate::pipeline::artifact::{Reconvergence, SpecializationLayout, StageModule, StrategyCensus};
@@ -359,11 +359,11 @@ impl LineBand {
         for (stage, module) in [
             (
                 vk::ShaderStage::TESSELLATION_CONTROL,
-                self.control_module()?,
+                self.control_module(p.spirv_version())?,
             ),
             (
                 vk::ShaderStage::TESSELLATION_EVALUATION,
-                self.evaluation_module()?,
+                self.evaluation_module(p.spirv_version())?,
             ),
         ] {
             let stats = crate::spirv::verify::verify(&module, p, m)?;
@@ -464,9 +464,10 @@ impl LineBand {
     }
 
     /// The control stage (the module docs).
-    pub fn control_module(&self) -> BResult<TypedModule> {
+    pub fn control_module(&self, version: SpirvVersion) -> BResult<TypedModule> {
         let points = self.primitive.patch_control_points();
         let mut mb = ModuleBuilder::new();
+        mb.set_spirv_version(version);
         let carried = self.declare(&mut mb, Some(points))?;
         let u32_ = scalar(&mut mb, IoNumeric::Uint)?;
         let f32_ = scalar(&mut mb, IoNumeric::Float)?;
@@ -513,8 +514,9 @@ impl LineBand {
     }
 
     /// The evaluation stage (the module docs).
-    pub fn evaluation_module(&self) -> BResult<TypedModule> {
+    pub fn evaluation_module(&self, version: SpirvVersion) -> BResult<TypedModule> {
         let mut mb = ModuleBuilder::new();
+        mb.set_spirv_version(version);
         let carried = self.declare(&mut mb, None)?;
         let f32_ = scalar(&mut mb, IoNumeric::Float)?;
         let vec3 = mb.ty(Type::Vector { elem: f32_, len: 3 })?;

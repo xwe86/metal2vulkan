@@ -26,6 +26,7 @@
 
 use super::k32;
 use crate::budget::{Budget, Meter};
+use crate::device::requirements::SpirvVersion;
 use crate::device::DeviceProfile;
 use crate::error::Error;
 use crate::pipeline::sym::{
@@ -136,8 +137,8 @@ pub struct OwnDrawModules {
 /// access, or for [`SampleWrite::StencilExport`] the stencil export.
 pub fn own_draw(write: SampleWrite, profile: &DeviceProfile) -> Result<OwnDrawModules, Error> {
     Ok(OwnDrawModules {
-        vertex: verified(triangle()?, profile)?,
-        fragment: verified(sample_writes(write)?, profile)?,
+        vertex: verified(triangle(profile.spirv_version())?, profile)?,
+        fragment: verified(sample_writes(write, profile.spirv_version())?, profile)?,
     })
 }
 
@@ -245,8 +246,13 @@ fn advance(
 
 /// [`OwnKernel::SamplesToBytes`](super::OwnKernel::SamplesToBytes) of `aspect`, of an arrayed
 /// element where `arrayed`.
-pub(super) fn samples_to_bytes(aspect: SampleAspect, arrayed: bool) -> BResult<TypedModule> {
+pub(super) fn samples_to_bytes(
+    aspect: SampleAspect,
+    arrayed: bool,
+    version: SpirvVersion,
+) -> BResult<TypedModule> {
     let mut mb = ModuleBuilder::new();
+    mb.set_spirv_version(version);
     let t = types(&mut mb)?;
     let uvec3 = mb.ty(Type::Vector {
         elem: t.u32_,
@@ -373,8 +379,9 @@ pub(super) fn samples_to_bytes(aspect: SampleAspect, arrayed: bool) -> BResult<T
 
 /// The vertex stage: `VertexIndex` 0, 1 and 2 at (-1, -1), (3, -1) and (-1, 3), a triangle over
 /// the whole viewport.
-fn triangle() -> BResult<TypedModule> {
+fn triangle(version: SpirvVersion) -> BResult<TypedModule> {
     let mut mb = ModuleBuilder::new();
+    mb.set_spirv_version(version);
     let t = types(&mut mb)?;
     let vec4 = mb.ty(Type::Vector {
         elem: t.f32_,
@@ -418,8 +425,9 @@ enum Output {
 }
 
 /// The fragment stage of `write`.
-fn sample_writes(write: SampleWrite) -> BResult<TypedModule> {
+fn sample_writes(write: SampleWrite, version: SpirvVersion) -> BResult<TypedModule> {
     let mut mb = ModuleBuilder::new();
+    mb.set_spirv_version(version);
     let t = types(&mut mb)?;
     let vec4 = mb.ty(Type::Vector {
         elem: t.f32_,

@@ -1653,6 +1653,7 @@ pub fn emit_module(e: &Entry, plan: &Plan, m: &mut Meter) -> Result<Emitted, Err
         crate::structurize::structurize(&view, m)
     })?;
     let mut mb = ModuleBuilder::new();
+    mb.set_spirv_version(plan.spirv_version);
     let emitted = (|| -> Result<(TypedModule, Vec<Offer>, BTreeSet<SlotRef>, usize), Error> {
         let decl = declare(&mut mb, plan)?;
         // The builder is charged as it grows: the declarations here, the entry hooks' code

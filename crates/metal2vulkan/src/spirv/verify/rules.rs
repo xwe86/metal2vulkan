@@ -403,6 +403,7 @@ pub(super) fn check_derived(m: &TypedModule) -> Result<(), VerifyError> {
         enabling: &m.enabling,
         per_primitive: &m.per_primitive,
         offsets_from_seven_sixteenths: m.offsets_from_seven_sixteenths,
+        spirv_version: m.spirv_version,
     };
     if interface(&view)? != m.interface {
         return Err(Violation::InterfaceStale.into());

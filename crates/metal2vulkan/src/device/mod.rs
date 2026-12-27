@@ -73,7 +73,8 @@ pub use profile::{
 pub use profile::{DescriptorCaps, FunctionStorage};
 pub use requirements::{
     ApiVersion, FloatControl, FloatWidth, FormatUsage, Requirements, ResolveMode, SpirvCapability,
-    SpirvExtension, StageCreateFlag, SubgroupOp, VkExtension, VkFeature, VkLimit, VkProperty,
+    SpirvExtension, SpirvVersion, StageCreateFlag, SubgroupOp, VkExtension, VkFeature, VkLimit,
+    VkProperty,
 };
 pub use subgroup::OpBits;
 pub use subgroup::{SimdClass, StageSubgroup, SubgroupModel, SubgroupSizes, Tier};

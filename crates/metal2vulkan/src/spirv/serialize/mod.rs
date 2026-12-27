@@ -1,6 +1,7 @@
 //! `RelocatableModule` serializer and `relocate`.
 //!
-//! [`serialize`] consumes a finalized [`TypedModule`] and writes SPIR-V 1.5 words in the logical
+//! [`serialize`] consumes a finalized [`TypedModule`] and writes SPIR-V words (the module's
+//! version, `TypedModule::spirv_version`) in the logical
 //! layout of the SPIR-V spec §2.4: capabilities, extensions, the `GLSL.std.450` import, the memory
 //! model, the entry point, execution modes, annotations, types/constants/globals in declaration
 //! order, then functions. Result ids are assigned here, densely, in that same order, so equal
@@ -42,11 +43,15 @@ mod non_writable;
 #[cfg(test)]
 mod tests;
 
-/// The SPIR-V version every profile emits: 1.5.
-pub const SPIRV_VERSION: u32 = 0x0001_0500;
-
-// A loop's `PartialCount` (`Unrolling::PartialCount`) is SPIR-V 1.4's.
-const _: () = assert!(SPIRV_VERSION >= 0x0001_0400);
+// The SPIR-V version a module is emitted for is the module's (`TypedModule::spirv_version`,
+// set by `ModuleBuilder::set_spirv_version` from the device profile), never a constant of the
+// translator: every profile emits SPIR-V 1.5 unless its Vulkan version or the consumer's declared
+// ceiling asks for 1.3. Below 1.4 the constructs 1.4 and 1.5 promoted to core are lowered away:
+// `PartialCount` loop control becomes `DontUnroll`, a composite `OpSelect` is split into
+// component-wise selects, a vector `OpSelect` on a scalar condition splats the condition, and the
+// entry point's interface lists its inputs and outputs alone (`spirv::requirements::interface`).
+// Below 1.5 the capabilities 1.5 promoted to core keep their `OpExtension`s and substitute
+// capabilities (`spirv::requirements::spirv13_extensions`).
 
 /// The entry point's name in every module (modules are compiled per function).
 pub const ENTRY_NAME: &str = "main";
@@ -112,16 +117,28 @@ pub fn relocate(r: &RelocatableModule, link: &impl SymbolTable) -> BResult<Vec<u
 /// control: NVIDIA's driver ran a kernel of many plain routines 8.1 times as long with it on the
 /// RTX 3090.
 pub fn serialize(m: TypedModule) -> BResult<RelocatableModule> {
+    let version = m.spirv_version();
     let ids = Ids::assign(&m)?;
     let mut w = Writer::default();
     // Header; the bound is patched below.
     w.words
-        .extend_from_slice(&[crate::spv::MAGIC_NUMBER, SPIRV_VERSION, 0, 0, 0]);
+        .extend_from_slice(&[crate::spv::MAGIC_NUMBER, version.as_raw(), 0, 0, 0]);
     let mut controls: Vec<(BlockId, Unrolling)> = m
         .loops
         .iter()
         .filter(|l| l.unrolling != Unrolling::Driver)
-        .map(|l| (l.header, l.unrolling))
+        .map(|l| {
+            // `PartialCount` is SPIR-V 1.4's; a module below 1.4 asks the driver not to unroll.
+            let unrolling = if version < crate::device::requirements::SpirvVersion::V1_4 {
+                match l.unrolling {
+                    Unrolling::PartialCount(_) => Unrolling::DontUnroll,
+                    other => other,
+                }
+            } else {
+                l.unrolling
+            };
+            (l.header, unrolling)
+        })
         .collect();
     controls.sort_unstable_by_key(|&(header, _)| header);
     let s = Ser {
@@ -614,6 +631,13 @@ struct Ids {
     /// one reader without the dependencies of its operands. The value's id is its
     /// `OpCopyObject`'s, written right after it. A lookup table, never iterated.
     materialized: std::collections::HashMap<Value, u32>,
+    /// Splat bool-vector conditions written before `OpSelect`s that a SPIR-V 1.3 IR edit left
+    /// with a scalar condition and a vector result: the SPIR-V type id, the splat's result id,
+    /// and the vector length.
+    splat_conds: std::collections::HashMap<(u32, u32), (u32, u32, u8)>,
+    /// Extra `OpTypeVector <bool>, <len>` declarations synthesized for those splats, none of
+    /// which the typed module interned: `(bool type id, len, vector type id)`.
+    extra_vec_bools: Vec<(u32, u8, u32)>,
     bound: u32,
 }
 
@@ -636,6 +660,7 @@ impl Ids {
         let mut funcs = vec![0u32; m.functions.len()];
         let mut void_calls = std::collections::HashMap::new();
         let mut materialized = std::collections::HashMap::new();
+        let mut splat_conds = std::collections::HashMap::new();
         let lazy = lazy_values(m)?;
         let reads = reads(m)?;
         fn set(values: &mut [u32], v: Value, id: u32) -> BResult<()> {
@@ -662,6 +687,32 @@ impl Ids {
                         .ok_or(BuildError::Dangling(Dangling::Global(*g)))?
                         .value;
                     set(&mut values, v, take()?)?;
+                }
+            }
+        }
+        // SPIR-V 1.3 needs a bool vector condition for a vector `OpSelect` whose IR edit left a
+        // scalar condition. Intern any bool vector type the typed module lacks.
+        let mut extra_vec_bools: Vec<(u32, u8, u32)> = Vec::new();
+        if m.spirv_version() < crate::device::requirements::SpirvVersion::V1_4 {
+            for n in m.blocks.iter().flat_map(|b| b.insts.iter()) {
+                if let (Some(r), Inst::Select { cond, .. }) = (n.result, &n.inst) {
+                    let ty = m.value(r)?.ty;
+                    let cond_ty = m.value(*cond)?.ty;
+                    if matches!(m.types().get(cond_ty)?, crate::spirv::ir::Type::Bool) {
+                        if let crate::spirv::ir::Type::Vector { len, .. } = m.types().get(ty)? {
+                            let len = *len;
+                            let existing = m.types().iter().find_map(|(id, t)| {
+                                matches!(t, crate::spirv::ir::Type::Vector { elem, len: l }
+                                    if *elem == cond_ty && *l == len)
+                                    .then_some(id)
+                            });
+                            if existing.is_none()
+                                && !extra_vec_bools.iter().any(|&(b, l, _)| b == types[cond_ty.index()] && l == len)
+                            {
+                                extra_vec_bools.push((types[cond_ty.index()], len, take()?));
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -707,6 +758,27 @@ impl Ids {
                     set(&mut values, p.result, take()?)?;
                 }
                 for (i, n) in bd.insts.iter().enumerate() {
+                    if m.spirv_version() < crate::device::requirements::SpirvVersion::V1_4 {
+                        if let (Some(r), Inst::Select { cond, .. }) = (n.result, &n.inst) {
+                            let ty = m.value(r)?.ty;
+                            let cond_ty = m.value(*cond)?.ty;
+                            if matches!(m.types().get(cond_ty)?, crate::spirv::ir::Type::Bool) {
+                                if let crate::spirv::ir::Type::Vector { len, .. } = m.types().get(ty)? {
+                                    let len = *len;
+                                    let vec_ty = m.types().iter().find_map(|(id, t)| {
+                                        matches!(t, crate::spirv::ir::Type::Vector { elem, len: l }
+                                            if *elem == cond_ty && *l == len)
+                                            .then_some(types[id.index()])
+                                    }).or_else(|| extra_vec_bools.iter().find_map(|&(bt, l, id)| {
+                                        (bt == types[cond_ty.index()] && l == len).then_some(id)
+                                    }));
+                                    if let Some(vec_ty) = vec_ty {
+                                        splat_conds.insert((b.0, i as u32), (vec_ty, take()?, len));
+                                    }
+                                }
+                            }
+                        }
+                    }
                     // A value SPIRV-Cross could evaluate where the module does not is written with
                     // its own id and a copy that carries the value's: a tangled value it could
                     // evaluate lazily, and a value it would forward into its one reader without
@@ -766,6 +838,8 @@ impl Ids {
             undefs,
             void_calls,
             materialized,
+            splat_conds,
+            extra_vec_bools,
             bound: next,
         })
     }
@@ -921,13 +995,15 @@ impl Ser<'_> {
     // ---- Preamble ----
 
     fn preamble(&self, w: &mut Writer) -> BResult<()> {
-        let r = &self.m.requirements;
+        let mut r = self.m.requirements.clone();
+        crate::spirv::requirements::spirv13_extensions(&mut r, self.m.spirv_version());
         for c in &r.spirv_capabilities {
             w.inst(Op::Capability, &[c.as_raw()])?;
         }
         for e in &r.spirv_extensions {
             w.inst(Op::Extension, &string(spirv_extension_name(*e)))?;
         }
+        let r = &r;
         if let Some(id) = self.ids.glsl {
             let mut ops = vec![id];
             ops.extend(string("GLSL.std.450"));
@@ -1341,6 +1417,9 @@ impl Ser<'_> {
                     w.inst(Op::Variable, &ops)?;
                 }
             }
+        }
+        for &(bool_ty, len, id) in &self.ids.extra_vec_bools {
+            w.inst(Op::TypeVector, &[id, bool_ty, u32::from(len)])?;
         }
         for (i, id) in self.ids.undefs.iter().enumerate() {
             if *id != 0 {
@@ -1772,7 +1851,15 @@ impl Ser<'_> {
                 w.inst(op.to_spirv(), &with(head()?, &[v(*a)?, v(*b)?]))
             }
             Inst::Select { cond, t, f } => {
-                w.inst(Op::Select, &with(head()?, &[v(*cond)?, v(*t)?, v(*f)?]))
+                let cond = if let Some(&(vec_ty, id, len)) = self.ids.splat_conds.get(&(site.0.0, site.1)) {
+                    let mut ops = vec![vec_ty, id];
+                    ops.extend(std::iter::repeat_n(v(*cond)?, usize::from(len)));
+                    w.inst(Op::CompositeConstruct, &ops)?;
+                    id
+                } else {
+                    v(*cond)?
+                };
+                w.inst(Op::Select, &with(head()?, &[cond, v(*t)?, v(*f)?]))
             }
             Inst::BitFieldInsert {
                 base,

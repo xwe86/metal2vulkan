@@ -18,6 +18,7 @@ mod profile;
 mod render_vocabulary;
 mod required_formats;
 mod subgroup;
+mod spirv_version;
 
 /// Every committed profile: (file stem, JSON text), sorted by stem.
 pub(super) fn committed_profiles() -> Vec<(String, String)> {

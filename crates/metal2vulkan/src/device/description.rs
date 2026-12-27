@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::device::profile::{FloatControls, Limits};
-use crate::device::requirements::{ApiVersion, FormatUsage, VkExtension, VkFeature};
+use crate::device::requirements::{ApiVersion, FormatUsage, SpirvVersion, VkExtension, VkFeature};
 use crate::vk;
 
 /// One Vulkan physical device as the consumer will create it.
@@ -25,6 +25,18 @@ pub struct DeviceDescription {
     /// The device's Vulkan version (`VkPhysicalDeviceProperties::apiVersion`, capped by the
     /// instance version the consumer uses). Below 1.2 is refused by `Device::from_queries`.
     pub api_version: ApiVersion,
+    /// The greatest SPIR-V version the consumer lets modules be emitted for, where the device's
+    /// Vulkan version alone would allow more ([`DeviceDescription::spirv_version`]).
+    ///
+    /// `None` (the default): the device's Vulkan version decides, capped at the translator's own
+    /// ceiling ([`SpirvVersion::EMITTED_MAX`], SPIR-V 1.5). `Some(v)`: modules are emitted for
+    /// `min(v, the Vulkan version's maximum)`. This is the consumer's statement about its driver,
+    /// not a capability the device reports: a driver whose Vulkan version promises SPIR-V 1.5 or
+    /// 1.6 may still miscompile a module of that version — Pascal's Windows GRID driver corrupts
+    /// its heap compiling some 1.5 render pipelines — and only the consumer knows to ask for
+    /// less. No query fills it; a consumer that knows its driver sets it.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub spirv_version_ceiling: Option<SpirvVersion>,
     /// `VkPhysicalDeviceDriverProperties::driverID`, when known.
     pub driver_id: Option<vk::DriverId>,
     pub driver_version: u32,
@@ -154,6 +166,7 @@ impl DeviceDescription {
     pub fn new(api_version: ApiVersion) -> DeviceDescription {
         DeviceDescription {
             api_version,
+            spirv_version_ceiling: None,
             driver_id: None,
             driver_version: 0,
             vendor_id: 0,
@@ -171,6 +184,18 @@ impl DeviceDescription {
             khr_format_feature_flags2: false,
             generated_commands: None,
             allocation: AllocationLimits::default(),
+        }
+    }
+
+    /// The SPIR-V version modules for this device are emitted for: the greatest version the
+    /// device's Vulkan version accepts, capped at the translator's ceiling
+    /// ([`SpirvVersion::EMITTED_MAX`]) and at [`DeviceDescription::spirv_version_ceiling`] where
+    /// the consumer set one.
+    pub fn spirv_version(&self) -> SpirvVersion {
+        let supported = SpirvVersion::max_for(self.api_version);
+        match self.spirv_version_ceiling {
+            Some(asked) => asked.min(supported),
+            None => supported,
         }
     }
 

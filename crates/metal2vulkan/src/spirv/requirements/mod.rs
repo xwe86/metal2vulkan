@@ -119,6 +119,9 @@ pub struct ModuleView<'a> {
     /// The `InterpolateAtOffset` offsets are Metal's moved by 7/16
     /// (`ModuleBuilder::offsets_from_seven_sixteenths`).
     pub(crate) offsets_from_seven_sixteenths: bool,
+    /// The SPIR-V version the module is emitted for (`ModuleBuilder::set_spirv_version`): the
+    /// entry point's interface lists its inputs and outputs alone below 1.4.
+    pub(crate) spirv_version: crate::device::requirements::SpirvVersion,
 }
 
 /// The enabling capabilities of builtin `b` in direction `dir` that lowering chooses among by
@@ -178,7 +181,8 @@ pub(crate) fn reachable_functions(m: &ModuleView<'_>) -> BResult<Vec<bool>> {
 }
 
 /// The entry point's interface: every module-scope variable referenced by a function of the
-/// entry's static call tree, in declaration (global id) order, each once (SPIR-V 1.4+).
+/// entry's static call tree, in declaration (global id) order, each once (SPIR-V 1.4+). Under
+/// SPIR-V 1.3 only the `Input` and `Output` variables belong in `OpEntryPoint`'s interface.
 pub fn interface(m: &ModuleView<'_>) -> BResult<Vec<GlobalId>> {
     let reachable = reachable_functions(m)?;
     let mut used = vec![false; m.globals.len()];
@@ -208,24 +212,34 @@ pub fn interface(m: &ModuleView<'_>) -> BResult<Vec<GlobalId>> {
             b.term.for_each_value(&mut mark);
         }
     }
-    let interface: Vec<GlobalId> = used
-        .iter()
-        .enumerate()
-        .filter(|(_, u)| **u)
-        .map(|(i, _)| GlobalId::new(i as u32))
-        .collect();
-    // An entry has at most one payload (`TaskPayloadWorkgroupEXT`).
+    // An entry has at most one payload (`TaskPayloadWorkgroupEXT`), whether or not it appears in
+    // the SPIR-V version's entry interface.
     let mut payloads = 0usize;
-    for g in &interface {
-        let gv = m
-            .globals
-            .get(g.index())
-            .ok_or(BuildError::Dangling(Dangling::Global(*g)))?;
-        payloads += usize::from(gv.class == StorageClass::TaskPayloadWorkgroupEXT);
+    for (i, u) in used.iter().enumerate() {
+        if *u
+            && m.globals
+                .get(i)
+                .is_some_and(|g| g.class == StorageClass::TaskPayloadWorkgroupEXT)
+        {
+            payloads += 1;
+        }
     }
     if payloads > 1 {
         return Err(BuildError::Global(GlobalRule::Payload));
     }
+    let version13 = m.spirv_version < crate::device::requirements::SpirvVersion::V1_4;
+    let interface: Vec<GlobalId> = used
+        .iter()
+        .enumerate()
+        .filter(|(i, u)| {
+            **u
+                && (!version13
+                    || m.globals.get(*i).is_some_and(|g| {
+                        matches!(g.class, StorageClass::Input | StorageClass::Output)
+                    }))
+        })
+        .map(|(i, _)| GlobalId::new(i as u32))
+        .collect();
     Ok(interface)
 }
 
@@ -1397,6 +1411,7 @@ pub const ALL_SPIRV_EXTENSIONS: &[SpirvExtension] = &[
     SpirvExtension::KhrQuadControl,
     SpirvExtension::KhrPostDepthCoverage,
     SpirvExtension::ExtFloat8,
+    SpirvExtension::Khr8BitStorage,
 ];
 
 /// The `OpExtension` name of a SPIR-V extension.
@@ -1430,5 +1445,49 @@ pub fn spirv_extension_name(e: SpirvExtension) -> &'static str {
         SpirvExtension::KhrQuadControl => "SPV_KHR_quad_control",
         SpirvExtension::KhrPostDepthCoverage => "SPV_KHR_post_depth_coverage",
         SpirvExtension::ExtFloat8 => "SPV_EXT_float8",
+        SpirvExtension::Khr8BitStorage => "SPV_KHR_8bit_storage",
+    }
+}
+
+/// The `OpExtension`s a module emitted below SPIR-V 1.5 must declare for capabilities that 1.5
+/// promoted to core, along with the substitute capability for `ShaderLayer`/`ShaderViewportIndex`.
+pub(crate) fn spirv13_extensions(
+    r: &mut Requirements,
+    version: crate::device::requirements::SpirvVersion,
+) {
+    if version >= crate::device::requirements::SpirvVersion::V1_5 {
+        return;
+    }
+    let has = |c: Cap| r.spirv_capabilities.contains(&SpirvCapability::of(c));
+    if has(Cap::VulkanMemoryModel) || has(Cap::VulkanMemoryModelDeviceScope) {
+        r.spirv_extensions.insert(SpirvExtension::KhrVulkanMemoryModel);
+    }
+    if has(Cap::PhysicalStorageBufferAddresses) {
+        r.spirv_extensions.insert(SpirvExtension::KhrPhysicalStorageBuffer);
+    }
+    if has(Cap::ShaderNonUniform) || has(Cap::RuntimeDescriptorArray) {
+        r.spirv_extensions.insert(SpirvExtension::ExtDescriptorIndexing);
+    }
+    if has(Cap::SignedZeroInfNanPreserve)
+        || has(Cap::DenormPreserve)
+        || has(Cap::DenormFlushToZero)
+    {
+        r.spirv_extensions.insert(SpirvExtension::KhrFloatControls);
+    }
+    if has(Cap::StorageBuffer8BitAccess)
+        || has(Cap::UniformAndStorageBuffer8BitAccess)
+        || has(Cap::StoragePushConstant8)
+        || has(Cap::Int8)
+    {
+        r.spirv_extensions.insert(SpirvExtension::Khr8BitStorage);
+    }
+    if has(Cap::ShaderLayer) || has(Cap::ShaderViewportIndex) {
+        r.spirv_capabilities.remove(&SpirvCapability::of(Cap::ShaderLayer));
+        r.spirv_capabilities
+            .remove(&SpirvCapability::of(Cap::ShaderViewportIndex));
+        r.spirv_capabilities
+            .insert(SpirvCapability::of(Cap::ShaderViewportIndexLayerEXT));
+        r.spirv_extensions
+            .insert(SpirvExtension::ExtShaderViewportIndexLayer);
     }
 }

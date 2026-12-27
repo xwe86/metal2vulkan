@@ -13,6 +13,7 @@ mod forwarded;
 mod lazy;
 mod model_rules;
 mod specialize;
+mod spirv13;
 
 use std::collections::BTreeMap;
 

@@ -10,6 +10,7 @@ mod samples;
 
 pub use samples::{own_draw, OwnDrawModules, SampleAspect, SampleBytes, SampleWrite};
 
+use crate::device::requirements::SpirvVersion;
 use crate::device::DeviceProfile;
 use crate::error::Error;
 use crate::pipeline::sym::PushField;
@@ -70,9 +71,9 @@ impl ExecutionCounts {
 /// Err: what the verifier finds the profile lacks.
 pub fn own_kernel(kernel: OwnKernel, profile: &DeviceProfile) -> Result<Vec<u32>, Error> {
     let module = match kernel {
-        OwnKernel::ExecutionCounts => execution_counts()?,
+        OwnKernel::ExecutionCounts => execution_counts(profile.spirv_version())?,
         OwnKernel::SamplesToBytes { aspect, arrayed } => {
-            samples::samples_to_bytes(aspect, arrayed)?
+            samples::samples_to_bytes(aspect, arrayed, profile.spirv_version())?
         }
     };
     samples::verified(module, profile)
@@ -109,8 +110,9 @@ fn umin(fb: &mut FunctionBuilder<'_>, a: Value, b: Value) -> BResult<Value> {
 }
 
 /// [`OwnKernel::ExecutionCounts`].
-fn execution_counts() -> BResult<TypedModule> {
+fn execution_counts(version: SpirvVersion) -> BResult<TypedModule> {
     let mut mb = ModuleBuilder::new();
+    mb.set_spirv_version(version);
     let u32_ = mb.ty(Type::Int {
         width: 32,
         signed: false,
@@ -183,6 +185,7 @@ fn execution_counts() -> BResult<TypedModule> {
 #[cfg(test)]
 mod tests {
     use super::{execution_counts, own_kernel, ExecutionCounts, OwnKernel};
+    use crate::device::requirements::SpirvVersion;
     use crate::spirv::interp::{run, Buffer, Config, Resources};
 
     /// Where the interpreter puts the parameter block and the range.
@@ -209,7 +212,7 @@ mod tests {
     /// The counts the kernel writes on the interpreter, every count's word filled with a mark
     /// first.
     fn counts(capacity: u32, part: u32, location: u32, length: u32) -> Vec<u32> {
-        let module = execution_counts().expect("the module");
+        let module = execution_counts(SpirvVersion::V1_5).expect("the module");
         let parts = capacity.div_ceil(part);
         let mut block = RANGE.to_le_bytes().to_vec();
         block.extend(capacity.to_le_bytes());
@@ -284,7 +287,7 @@ mod tests {
     fn the_count_kernel_is_valid_on_every_committed_profile() {
         let profiles = crate::spirv::testing::committed_profiles().expect("the profiles");
         for (stem, profile) in &profiles {
-            let module = execution_counts().expect("the module");
+            let module = execution_counts(SpirvVersion::V1_5).expect("the module");
             if let Err(e) = crate::spirv::testing::check_valid(module, profile) {
                 panic!("{stem}: {e}");
             }
