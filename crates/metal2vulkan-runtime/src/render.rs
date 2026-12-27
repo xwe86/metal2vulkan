@@ -3082,6 +3082,7 @@ impl RenderCompiled {
         if topology == vk::PrimitiveTopology::PATCH_LIST {
             info = info.tessellation_state(&tessellation);
         }
+        crate::spirv_dump::pipeline(&info);
         made_through_cache(core, "vkCreateGraphicsPipelines", |cache| {
             // SAFETY: the modules, the layout and the cache are the device's; each module holds
             // its constants fixed; the formats are the attachments' the translator maps for the
