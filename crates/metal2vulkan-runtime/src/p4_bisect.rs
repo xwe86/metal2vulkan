@@ -139,8 +139,8 @@ fn trace(msg: &str) {
 }
 
 impl<'a> Words<'a> {
-    pub(crate) fn new(words: &'a [u32]) -> Self {
-        let mask = std::env::var("P4_BISECT")
+    pub(crate) fn new(words: &'a [u32], automatic: bool) -> Self {
+        let asked = std::env::var("P4_BISECT")
             .ok()
             .and_then(|v| {
                 let v = v.trim();
@@ -148,6 +148,7 @@ impl<'a> Words<'a> {
                 u32::from_str_radix(v, 16).ok()
             })
             .unwrap_or(0);
+        let mask = asked | if automatic { QUANTIZE } else { 0 };
         static SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n < 3 {

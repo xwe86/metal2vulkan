@@ -467,7 +467,7 @@ pub(crate) fn made(
         }
     })?;
     crate::spirv_dump::dump(&words);
-    let _p4_bisect = crate::p4_bisect::Words::new(&words);
+    let _p4_bisect = crate::p4_bisect::Words::new(&words, core.no_quantize_to_f16);
     let info = vk::ShaderModuleCreateInfo::default().code(_p4_bisect.as_slice());
     // SAFETY: the words are the translator's SPIR-V with its specialization constants fixed, for
     // the features device creation enabled.
@@ -694,7 +694,7 @@ fn serve(
 unsafe fn compile(core: &Core, request: &Request) -> Result<(Vec<u8>, u64), vk::Result> {
     let device = &core.device;
     crate::spirv_dump::dump(&request.words);
-    let _p4_bisect = crate::p4_bisect::Words::new(&request.words);
+    let _p4_bisect = crate::p4_bisect::Words::new(&request.words, core.no_quantize_to_f16);
     let info = vk::ShaderModuleCreateInfo::default().code(_p4_bisect.as_slice());
     // SAFETY: the caller's contract.
     let module = unsafe { device.create_shader_module(&info, None) }?;

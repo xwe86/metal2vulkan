@@ -79,7 +79,7 @@ const ALLOWED: &[(&str, &str)] = &[
     // Diagnostic-only SPIR-V bisect, explicit opt-in by the investigator.
     (
         "metal2vulkan-runtime/src/p4_bisect.rs",
-        "let mask = std::env::var(\"P4_BISECT\")",
+        "let asked = std::env::var(\"P4_BISECT\")",
     ),
     (
         "metal2vulkan-runtime/src/p4_bisect.rs",

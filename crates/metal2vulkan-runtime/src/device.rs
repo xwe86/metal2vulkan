@@ -277,6 +277,9 @@ pub(crate) struct Core {
     /// at the state's make (`crate::render::Draws::reads_textures`).
     pub(crate) feedback_loop: bool,
     pub(crate) capture_replay: bool,
+    /// The NVIDIA Pascal GRID Tesla P driver faults on `OpQuantizeToF16`; emit shader modules
+    /// with that instruction neutralized instead.
+    pub(crate) no_quantize_to_f16: bool,
     /// Without the loop, every pass renders through a render pass object (`crate::render_pass`):
     /// the render pass objects the device keeps.
     pub(crate) render_passes: crate::render_pass::RenderPasses,
@@ -506,6 +509,10 @@ pub struct DeviceOptions {
     /// No Metal counterpart. Opt in to combining draws into a Vulkan indirect draw command
     /// where the logical device enables `multiDrawIndirect`.
     pub multi_draw_indirect: bool,
+    /// Neutralize `OpQuantizeToF16` in the emitted shader modules: for drivers whose compiler
+    /// corrupts the host heap on that instruction, the consumer asks for this instead of the
+    /// device's native rounding, giving up half rounding precision to keep the device alive.
+    pub no_quantize_to_f16: bool,
     /// The consumer's hooks around each allocation of the pool: its map before any of its blocks
     /// goes out, and its unmap before the allocation is freed. `None` where the consumer keeps no
     /// mapping of its own.
@@ -982,6 +989,7 @@ impl Device {
         let submit_calls = Arc::new(SubmitCalls::new(counters.clone()));
         let reaper = Reaper::new(counters.clone());
         let live = instance.teardowns().live();
+        let no_quantize_to_f16 = options.no_quantize_to_f16;
         let core = Arc::new(Core {
             instance,
             physical: raw,
@@ -999,6 +1007,7 @@ impl Device {
             calibrated,
             feedback_loop: capabilities.feedback_loop,
             capture_replay: capabilities.buffer_device_address_capture_replay,
+            no_quantize_to_f16,
             render_passes,
             fault,
             mesh,
