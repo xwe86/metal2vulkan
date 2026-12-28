@@ -17,7 +17,7 @@
 
 use std::borrow::Cow;
 
-const MAGIC: u32 = 0x0722_0303;
+const MAGIC: u32 = 0x0723_0203;
 const OP_NOP: u16 = 0;
 const OP_UNDEF: u16 = 1;
 const OP_EXT_INST: u16 = 12;
@@ -182,6 +182,7 @@ mod tests {
 
     #[test]
     fn select_neutralization_keeps_ids_and_length() {
+        assert_eq!(MAGIC, 0x0723_0203);
         let words = vec![
             MAGIC,
             0x0001_0300,
