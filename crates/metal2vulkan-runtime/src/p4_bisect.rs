@@ -321,7 +321,7 @@ fn apply(words: &[u32], mask: u32) -> Option<Vec<u32>> {
                 } else {
                     (ctx.uint_id, ctx.bool_id, ctx.const_scalar.clone())
                 };
-                let mut seq = Vec::with_capacity(15);
+                let mut seq = Vec::with_capacity(16);
                 let u = ctx.alloc.id();
                 seq.push(inst(OP_BITCAST, &[u_ty, u, x]));
                 let sign = emit_bin(&mut seq, &mut ctx.alloc, OP_BITWISE_AND, u_ty, u, c["SIGN"]);
@@ -334,7 +334,10 @@ fn apply(words: &[u32], mask: u32) -> Option<Vec<u32>> {
                 let is_min = emit_bin(&mut seq, &mut ctx.alloc, OP_ULESS_THAN, b_ty, a, c["MIN"]);
                 let is_over = emit_bin(&mut seq, &mut ctx.alloc, OP_ULESS_THAN_EQUAL, b_ty, c["OVER"], rb);
                 let is_naninf = emit_bin(&mut seq, &mut ctx.alloc, OP_ULESS_THAN_EQUAL, b_ty, c["INF"], a);
-                let zero = emit_ternary(&mut seq, &mut ctx.alloc, OP_SELECT, u_ty, is_min, sign, rb);
+                // `a` stripped the sign, so `rb` is magnitude-only; restore the sign after the
+                // magnitude comparisons, or every negative half would turn positive.
+                let rb_signed = emit_bin(&mut seq, &mut ctx.alloc, OP_BITWISE_OR, u_ty, rb, sign);
+                let zero = emit_ternary(&mut seq, &mut ctx.alloc, OP_SELECT, u_ty, is_min, sign, rb_signed);
                 let ov = emit_bin(&mut seq, &mut ctx.alloc, OP_BITWISE_OR, u_ty, sign, c["INF"]);
                 let res1 = emit_ternary(&mut seq, &mut ctx.alloc, OP_SELECT, u_ty, is_over, ov, zero);
                 let res2 = emit_ternary(&mut seq, &mut ctx.alloc, OP_SELECT, u_ty, is_naninf, u, res1);
