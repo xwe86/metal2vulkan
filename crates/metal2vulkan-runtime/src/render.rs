@@ -2581,7 +2581,8 @@ impl RenderCompiled {
             return Ok(None);
         };
         crate::spirv_dump::dump(&words);
-        let info = vk::ShaderModuleCreateInfo::default().code(&words);
+        let _p4_bisect = crate::p4_bisect::Words::new(&words);
+        let info = vk::ShaderModuleCreateInfo::default().code(_p4_bisect.as_slice());
         // SAFETY: the variant preserves the module's interface and uses enabled features.
         let vertex =
             unsafe { self.core.device.create_shader_module(&info, None) }.map_err(|result| {
@@ -3151,7 +3152,8 @@ fn stage_module(
     let flags = vk::PipelineShaderStageCreateFlags::from_raw(stage.stage_flags.as_raw());
     let kind = vk::ShaderStageFlags::from_raw(stage.stage.as_raw());
     crate::spirv_dump::dump(&words);
-    let info = vk::ShaderModuleCreateInfo::default().code(&words);
+    let _p4_bisect = crate::p4_bisect::Words::new(&words);
+    let info = vk::ShaderModuleCreateInfo::default().code(_p4_bisect.as_slice());
     // SAFETY: the words are the translator's SPIR-V with its constants fixed, valid where the
     // translator's are, for the features device creation enabled.
     let module = unsafe { core.device.create_shader_module(&info, None) }

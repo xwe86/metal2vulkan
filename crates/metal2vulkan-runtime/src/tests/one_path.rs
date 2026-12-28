@@ -76,6 +76,11 @@ const DEVICE_TYPE: &[&str] = &["device_type", "deviceType"];
 /// The lines that may hold what the scan finds on them, each by its crate's path and its text
 /// with the comment removed and trimmed.
 const ALLOWED: &[(&str, &str)] = &[
+    // Diagnostic-only SPIR-V bisect, explicit opt-in by the investigator.
+    (
+        "metal2vulkan-runtime/src/p4_bisect.rs",
+        "let mask = std::env::var(\"P4_BISECT\")",
+    ),
     // Diagnostic-only SPIR-V dump, explicit opt-in by the investigator.
     (
         "metal2vulkan-runtime/src/spirv_dump.rs",

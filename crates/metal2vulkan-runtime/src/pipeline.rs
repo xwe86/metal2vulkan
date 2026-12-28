@@ -3230,7 +3230,8 @@ impl Kernel {
         match &self.code {
             Code::Module(_) => {
                 crate::spirv_dump::dump(&words);
-                let info = vk::ShaderModuleCreateInfo::default().code(&words);
+                let _p4_bisect = crate::p4_bisect::Words::new(&words);
+                let info = vk::ShaderModuleCreateInfo::default().code(_p4_bisect.as_slice());
                 // SAFETY: the words are the translator's SPIR-V with its specialization constants
                 // fixed, for the features device creation enabled.
                 let module = unsafe { core.device.create_shader_module(&info, None) }

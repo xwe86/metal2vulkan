@@ -64,6 +64,7 @@ mod render_pass;
 mod ring;
 mod sampler;
 mod shadow;
+mod p4_bisect;
 mod spirv_dump;
 mod stage;
 mod staging;
