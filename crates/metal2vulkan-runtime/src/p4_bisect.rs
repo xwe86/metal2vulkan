@@ -127,6 +127,17 @@ pub(crate) struct Words<'a> {
     inner: Cow<'a, [u32]>,
 }
 
+fn trace(msg: &str) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(std::env::temp_dir().join("p4_bisect.log"))
+    {
+        use std::io::Write as _;
+        let _ = f.write_all(msg.as_bytes());
+    }
+}
+
 impl<'a> Words<'a> {
     pub(crate) fn new(words: &'a [u32]) -> Self {
         let mask = std::env::var("P4_BISECT")
@@ -137,9 +148,19 @@ impl<'a> Words<'a> {
                 u32::from_str_radix(v, 16).ok()
             })
             .unwrap_or(0);
+        static SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 3 {
+            trace(&format!("p4_bisect: hook #{n} mask={mask:#04x} words={}\n", words.len()));
+        }
         if mask != 0 {
             if let Some(transformed) = apply(words, mask) {
-                eprintln!("p4_bisect: applied {mask:#04x} to shader module");
+                if n < 6 {
+                    trace(&format!("p4_bisect: applied {mask:#04x} to module #{n}\n"));
+                    let path = std::env::temp_dir().join(format!("p4_bisect_{n}.spv"));
+                    let bytes: Vec<u8> = transformed.iter().flat_map(|w| w.to_le_bytes()).collect();
+                    let _ = std::fs::write(path, bytes);
+                }
                 return Self {
                     inner: Cow::Owned(transformed),
                 };

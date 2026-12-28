@@ -81,6 +81,14 @@ const ALLOWED: &[(&str, &str)] = &[
         "metal2vulkan-runtime/src/p4_bisect.rs",
         "let mask = std::env::var(\"P4_BISECT\")",
     ),
+    (
+        "metal2vulkan-runtime/src/p4_bisect.rs",
+        ".open(std::env::temp_dir().join(\"p4_bisect.log\"))",
+    ),
+    (
+        "metal2vulkan-runtime/src/p4_bisect.rs",
+        "let path = std::env::temp_dir().join(format!(\"p4_bisect_{n}.spv\"));",
+    ),
     // Diagnostic-only SPIR-V dump, explicit opt-in by the investigator.
     (
         "metal2vulkan-runtime/src/spirv_dump.rs",
